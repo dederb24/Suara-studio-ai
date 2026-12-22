@@ -1,13 +1,16 @@
 "use client";
-import { useRef, useState } from "react";
-import { Headphones, Play, Sparkles, Square, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Headphones, Play, RotateCcw, Sparkles, Square, Trash2 } from "lucide-react";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
 import { Field, GenderToggle, PaceSelect, StyleSelect, VoiceSelect } from "@/components/ui/fields";
 import { ErrorBox, Status } from "@/components/ui/Status";
 import { useToast } from "@/components/ui/Toast";
 import { useBrowserSpeech } from "@/hooks/useBrowserSpeech";
 import { useGeneration } from "@/hooks/useGeneration";
+import { STATE_LABEL, useQueue } from "@/hooks/useQueue";
 import { useStored } from "@/hooks/useStored";
+import { generateLabel, QueueStatus } from "@/components/ui/QueueStatus";
+import { makeJob } from "@/lib/audio/queue";
 import { createProject } from "@/lib/audio/project";
 import { chunkText, countWords, estimateSeconds, formatTime } from "@/lib/audio/text";
 import { encodeWav, joinSegments, type Segment } from "@/lib/audio/wav";
@@ -35,7 +38,7 @@ export function NarrationStudio() {
   const [draft, setDraft] = useStored<Draft>("ss-narration", initial);
   const [result, setResult] = useState<LibraryItem | null>(null);
   const [preview, setPreview] = useState<Blob | null>(null);
-  const cache = useRef(new Map<string, Int16Array>());
+  const queue = useQueue();
   const gen = useGeneration();
   const browser = useBrowserSpeech();
   const toast = useToast();
@@ -51,36 +54,24 @@ export function NarrationStudio() {
     style: buildStyle(draft.style, draft.pace, draft.emotion),
   });
 
-  /** Potongan yang sudah jadi disimpan, sehingga "Coba lagi" tidak memakai kuota dua kali. */
-  async function speech(text: string, signal: AbortSignal, status: (m: string) => void) {
-    const body = payload(text);
-    const key = JSON.stringify(body);
-    const hit = cache.current.get(key);
-    if (hit) return hit;
-    const pcm = await requestSpeech("generate", body, signal, status);
-    cache.current.set(key, pcm);
-    return pcm;
-  }
+  const chunks = tooLong ? [] : chunkText(draft.text.trim(), LIMITS.chunkChars);
+  const jobs = chunks.map((c) => makeJob("generate", payload(c.text)));
+  const doneCount = jobs.filter((j) => queue.done.has(j.key)).length;
+  const busy = gen.busy || queue.busy;
 
-  const generate = () => gen.run(async (signal, status) => {
-    const text = draft.text.trim();
-    if (!text) throw new Error("Masukkan teks narasi terlebih dahulu.");
-    if (tooLong) throw new Error(`Teks maksimal ${LIMITS.maxTotalChars.toLocaleString("id-ID")} karakter per proyek.`);
-    const chunks = chunkText(text, LIMITS.chunkChars);
-    const segments: Segment[] = [];
-    for (const [i, chunk] of chunks.entries()) {
-      const label = chunks.length > 1 ? ` bagian ${i + 1} dari ${chunks.length}` : "";
-      status(`Gemini sedang membuat suara${label}…`);
-      segments.push({ pcm: await speech(chunk.text, signal, status), gapBefore: i === 0 ? 0 : chunk.paragraphStart ? 0.6 : 0.25 });
-    }
-    signal.throwIfAborted();
-    status("Menyusun WAV dan menyimpan…");
+  async function generate() {
+    const text = draft!.text.trim();
+    if (!text) return toast("Masukkan teks narasi terlebih dahulu.", "error");
+    if (tooLong) return toast(`Teks maksimal ${LIMITS.maxTotalChars.toLocaleString("id-ID")} karakter per proyek.`, "error");
+    const audio = await queue.run(jobs);
+    if (!audio) return;
+    const segments: Segment[] = audio.map((pcm, i) => ({ pcm, gapBefore: i === 0 ? 0 : chunks[i].paragraphStart ? 0.6 : 0.25 }));
     const name = text.split(/\s+/).slice(0, 6).join(" ").slice(0, 50);
     const { item, saved } = await createProject("single", name, joinSegments(segments).pcm);
     setPreview(null);
     setResult(item);
     toast(saved ? "Audio selesai dan tersimpan di Library." : "Audio selesai, tetapi gagal disimpan di Library.", saved ? "success" : "error");
-  });
+  }
 
   const offlineSpeak = (text: string) => {
     const parts = chunkText(text, 200).map((c) => ({ text: c.text, lang: draft.language, rate: draft.rate, pitch: draft.pitch, voice: draft.browserVoice }));
@@ -92,7 +83,8 @@ export function NarrationStudio() {
     gen.run(async (signal, status) => {
       status("Membuat contoh suara…");
       const sample = draft.text.trim() ? chunkText(draft.text, 120)[0].text : SAMPLE;
-      const pcm = await speech(sample, signal, status);
+      const job = makeJob("generate", payload(sample));
+      const pcm = (await queue.load(job.key)) ?? (await requestSpeech("generate", job.body, signal, status));
       setPreview(new Blob([encodeWav(pcm)], { type: "audio/wav" }));
     });
   };
@@ -140,7 +132,7 @@ export function NarrationStudio() {
             <Field label="Instruksi emosi (opsional)">
               <input className="field" maxLength={200} value={draft.emotion} placeholder="mis. penuh harap, hangat" onChange={(e) => set("emotion", e.target.value)} />
             </Field>
-            <button className="btn btn-soft w-full" disabled={gen.busy} onClick={previewVoice}><Headphones className="h-4 w-4" /> Preview suara</button>
+            <button className="btn btn-soft w-full" disabled={busy} onClick={previewVoice}><Headphones className="h-4 w-4" /> Preview suara</button>
             {preview && <AudioPlayer blob={preview} name="Preview suara" duration={(preview.size - 44) / 48000} autoPlay />}
           </>
         )}
@@ -167,13 +159,33 @@ export function NarrationStudio() {
                 <button className="btn btn-soft" onClick={browser.stop}><Square className="h-4 w-4" /> Stop</button>
               </>
             ) : (
-              <button className="btn btn-primary flex-1 py-3" disabled={gen.busy} onClick={generate}><Sparkles className="h-4 w-4" /> Generate audio</button>
+              <button className="btn btn-primary flex-1 py-3" disabled={busy} onClick={generate}><Sparkles className="h-4 w-4" /> {generateLabel(doneCount, jobs.length, "Generate audio")}</button>
             )}
           </div>
         </section>
         {gen.busy && <Status message={gen.status} onCancel={gen.cancel} />}
         {browser.speaking && <Status message={browser.speaking} onCancel={browser.stop} />}
-        {gen.error && <ErrorBox message={gen.error} onRetry={generate} />}
+        {gen.error && <ErrorBox message={gen.error} onRetry={previewVoice} />}
+        {!offline && <QueueStatus queue={queue} done={doneCount} total={jobs.length} />}
+        {!offline && jobs.length > 1 && (
+          <section className="card">
+            <h2 className="mb-2 font-semibold text-slate-900">Segmen ({doneCount}/{jobs.length})</h2>
+            <ol className="max-h-72 divide-y divide-slate-100 overflow-y-auto text-sm">
+              {jobs.map((job, i) => {
+                const state = queue.done.has(job.key) ? "completed" : queue.states[job.key] ?? "pending";
+                return (
+                  <li key={i} className="flex items-center gap-2 py-1.5">
+                    <span className="w-7 shrink-0 text-slate-400">{i + 1}</span>
+                    <span className="min-w-0 flex-1 truncate">{chunks[i].text}</span>
+                    <span className={`shrink-0 text-xs ${state === "completed" ? "text-emerald-600" : "text-slate-500"}`}>{STATE_LABEL[state]}</span>
+                    <button className="icon-btn" aria-label={`Buat ulang segmen ${i + 1}`} disabled={busy || state !== "completed"}
+                      onClick={async () => { await queue.forget([job.key]); setResult(null); }}><RotateCcw className="h-4 w-4" /></button>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
         {result && <AudioPlayer key={result.id} blob={result.blob} name={result.name} duration={result.duration} />}
       </div>
     </div>

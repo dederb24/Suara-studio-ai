@@ -7,12 +7,12 @@ import { join } from "node:path";
 import { bytesToPcm, decodeOwnWav, encodeWav, gapFor, joinSegments } from "../lib/audio/wav";
 import { encodeMp3 } from "../lib/audio/mp3";
 import { chunkText } from "../lib/audio/text";
-import { parseDialog } from "../lib/dialog/parse";
+import { parseDialog, pickVoice } from "../lib/dialog/parse";
+import { VOICES } from "../lib/gemini/config";
 import { seal, unseal } from "../lib/security/crypto";
 import { parseTtsInput } from "../lib/validation/tts";
 
 const tone = (sec: number) => Int16Array.from({ length: sec * 24000 }, (_, i) => Math.round(8000 * Math.sin(i / 8)));
-const chars = [{ id: "A", name: "Andi" }, { id: "B", name: "Bunga" }, { id: "C", name: "Candra" }];
 const probe = (data: Uint8Array, name: string) => {
   const file = join(mkdtempSync(join(tmpdir(), "ss-")), name);
   writeFileSync(file, data);
@@ -55,15 +55,24 @@ test("aturan jeda timestamp", () => {
   assert.equal(gapFor(9999, 0, 0.6, true), 60);
 });
 
-test("parser dialog: A, B, C, timestamp, nama, lanjutan, error", () => {
-  const { lines, errors } = parseDialog(
-    "[00:00] A: Halo!\n(00:05) B: Hai juga\n00:10 - C: Bahas AI\nKarakter A: Lanjut\nbaris sambungan\nBunga: Nama\nZ: siapa",
-    chars,
+test("parser dialog: nama bebas, kurung, timestamp, lanjutan", () => {
+  const { lines, speakers, errors } = parseDialog(
+    "Narator: Pagi itu.\nJaka: Ibu, saya berangkat.\n[ IBU ] Hati-hati.\n[00:10] Pak RT - tidak\n\nKarakter A: Halo\nbaris sambungan\nIngat satu hal: jujur.\n\nTanpa nama di sini.\nJAKA:\nIya, Bu.",
   );
-  assert.deepEqual(lines.map((l) => l.speakerId), ["A", "B", "C", "A", "B"]);
-  assert.deepEqual(lines.map((l) => l.manualStart), [0, 5, 10, null, null]);
-  assert.equal(lines[3].text, "Lanjut baris sambungan");
-  assert.equal(errors.length, 1);
+  assert.deepEqual(speakers.map((s) => s.id), ["narator", "jaka", "ibu", "tidak dikenal", "a"]);
+  assert.equal(lines.length, 7);
+  assert.equal(lines[4].text, "Halo baris sambungan Ingat satu hal: jujur.");
+  assert.equal(lines[6].speakerId, "jaka");
+  assert.equal(errors.length, 0);
+  assert.equal(parseDialog("[00:05] Ibu: Hai").lines[0].manualStart, 5);
+  assert.equal(parseDialog("Jaka:").errors.length, 1);
+});
+
+test("voice otomatis berbeda untuk banyak karakter", () => {
+  const used = new Set<string>();
+  for (let i = 0; i < 12; i++) used.add(pickVoice(`Orang ${i}`, i, used, VOICES).voice);
+  assert.equal(used.size, 12);
+  assert.equal(pickVoice("Ibu", 1, new Set(), VOICES).gender, "female");
 });
 
 test("pemecahan teks panjang", () => {

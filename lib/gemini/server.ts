@@ -25,7 +25,11 @@ export function toHttpError(error: unknown): HttpError {
   const status = e?.status ?? e?.statusCode;
   const message = e?.message ?? "";
   if (status === 429) {
-    const after = Number(e.headers?.get?.("retry-after")) || 30;
+    const detail = `${message} ${JSON.stringify((error as { error?: unknown }).error ?? "")} ${(error as { body?: string }).body ?? ""}`;
+    if (/per ?day|daily/i.test(detail)) {
+      return new HttpError(429, "Kuota harian Gemini untuk model ini habis.", "quota_daily");
+    }
+    const after = Number(e.headers?.get?.("retry-after")) || Math.ceil(Number(detail.match(/retry(?:Delay)?[^0-9]{0,12}([\d.]+)\s*s/i)?.[1])) || 30;
     return new HttpError(429, "Kuota atau batas laju Gemini tercapai. Coba lagi nanti.", "quota", after);
   }
   if (status === 401 || status === 403 || /api key/i.test(message)) {

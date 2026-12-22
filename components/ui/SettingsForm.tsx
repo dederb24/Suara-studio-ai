@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Field, StyleSelect, VoiceSelect } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/Toast";
 import { LANGUAGES } from "@/lib/gemini/config";
+import { clearSegments } from "@/lib/storage/db";
 import { loadSettings, saveSettings } from "@/lib/storage/settings";
 import type { AppSettings } from "@/types";
 
@@ -100,6 +101,7 @@ export function SettingsForm() {
         </Field>
         <p className="self-end text-xs text-slate-500">WAV selalu 24 kHz, 16-bit, mono.</p>
         <button className="btn btn-soft sm:col-span-2" onClick={() => { try { localStorage.removeItem("ss-narration"); } catch {} toast("Halaman Narasi akan memakai default ini (teks draf dikosongkan).", "success"); }}>Terapkan ke halaman Narasi</button>
+        <button className="btn btn-soft sm:col-span-2" onClick={() => clearSegments().then(() => toast("Checkpoint dihapus. Audio di Library tetap ada.", "success")).catch(() => toast("Gagal menghapus checkpoint.", "error"))}>Hapus checkpoint Smart Resume</button>
       </section>
     </div>
   );

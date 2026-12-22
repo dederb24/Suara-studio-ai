@@ -53,7 +53,7 @@ export async function requestSpeech(
       error = new TtsError("Koneksi terputus. Periksa internet Anda.", "network", 503);
     }
     // Kuota harian yang habis tidak akan pulih dengan menunggu sebentar, jadi percobaan dibatasi.
-    if (!RETRYABLE.has(error.status) || attempt >= 4) throw error;
+    if (error.code === "quota_daily" || !RETRYABLE.has(error.status) || attempt >= 4) throw error;
     const wait = Math.min(65, error.retryAfter ?? 3 * attempt);
     onStatus(`${error.message} Mencoba lagi dalam ${wait} detik (percobaan ${attempt + 1} dari 4)…`);
     await sleep(wait * 1000, signal);

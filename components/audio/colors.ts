@@ -6,4 +6,4 @@ export const COLORS = [
   { chip: "bg-sky-100 text-sky-700 border-sky-200", bar: "bg-sky-500", card: "bg-sky-50/60 border-sky-100" },
   { chip: "bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200", bar: "bg-fuchsia-500", card: "bg-fuchsia-50/60 border-fuchsia-100" },
 ];
-export const colorFor = (speakerId: string) => COLORS[Math.max(0, speakerId.charCodeAt(0) - 65) % COLORS.length];
+export const colorFor = (speakerId: string) => COLORS[[...speakerId].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];

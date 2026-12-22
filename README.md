@@ -49,7 +49,9 @@ Tidak ada `/api/audio/history`: audio disimpan di IndexedDB browser, bukan di se
 - Multi-speaker Gemini hanya 2 pembicara per permintaan, jadi dialog dibuat per giliran (satu permintaan per giliran).
 - Gemini tidak punya angka kecepatan atau nada. Kecepatan dan gaya dikirim sebagai instruksi teks, hasilnya bisa bervariasi.
 - Bahasa dideteksi dari teks. Pilihan bahasa dikirim sebagai petunjuk.
-- Maksimal 50.000 karakter per proyek dan 200 giliran dialog.
+- Maksimal 50.000 karakter per proyek dan 200 giliran dialog. Jumlah karakter tidak dibatasi.
+- Smart Resume menyimpan audio per segmen di browser ini saja. Tidak pindah ke perangkat lain, dan hilang bila data browser dihapus.
+- Lanjut setelah kuota pulih dilakukan dengan menekan tombol Lanjutkan; tidak berjalan saat halaman ditutup.
 - Audio Library hanya ada di browser dan perangkat yang membuatnya. Hapus data browser berarti hilang.
 - Pembatas permintaan bersifat per instance server, bukan pembatas global.
 - Mode browser offline hanya memutar, tidak bisa diunduh.
