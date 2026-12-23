@@ -11,6 +11,23 @@ interface Props {
   onSave: (cuts: Cut[]) => void;
 }
 
+const STEP = 0.05;
+
+/** Kotak detik yang bisa diketik; koma atau titik sama-sama diterima. */
+function TimeInput({ value, label, onChange }: { value: number; label: string; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  function commit() {
+    const next = Number((text ?? "").replace(",", ".").trim());
+    if (text?.trim() && Number.isFinite(next)) onChange(next);
+    setText(null);
+  }
+  return (
+    <input className="field w-24 text-center font-mono" type="text" inputMode="decimal" aria-label={label}
+      value={text ?? value.toFixed(2)} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)}
+      onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+  );
+}
+
 /** Potong manual: geser awal/akhir tiap dialog pada audio batch. Tidak memakai kuota. */
 export function TrimEditor({ pcm, texts, initial, onSave }: Props) {
   const [cuts, setCuts] = useState(initial);
@@ -49,24 +66,37 @@ export function TrimEditor({ pcm, texts, initial, onSave }: Props) {
   }
 
   const set = (i: number, key: keyof Cut, value: number) =>
-    setCuts((list) => list.map((c, j) => (j !== i ? c : key === "start" ? { ...c, start: Math.min(value, c.end - 0.1) } : { ...c, end: Math.max(value, c.start + 0.1) })));
+    setCuts((list) => list.map((c, j) => {
+      if (j !== i) return c;
+      const v = Math.min(duration, Math.max(0, value));
+      return key === "start" ? { ...c, start: Math.min(v, c.end - 0.1) } : { ...c, end: Math.max(v, c.start + 0.1) };
+    }));
 
   return (
     <div className="space-y-3">
       <canvas ref={canvas} width={800} height={70} className="h-16 w-full rounded-lg bg-slate-100" />
+      <p className="text-xs text-slate-500">Panjang audio: {duration.toFixed(2)} detik. Ketik angkanya, atau tekan − / + untuk geser {STEP.toFixed(2)} detik.</p>
       {cuts.map((c, i) => (
         <div key={i} className="rounded-xl border border-slate-200 p-2">
           <div className="flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-sm">{texts[i]}</p>
             <button className="icon-btn" aria-label={`Dengarkan potongan ${i + 1}`} onClick={() => play(c)}><Play className="h-4 w-4" /></button>
           </div>
-          {(["start", "end"] as const).map((key) => (
-            <label key={key} className="flex items-center gap-2 text-xs text-slate-500">
-              <span className="w-10">{key === "start" ? "Awal" : "Akhir"}</span>
-              <input type="range" className="min-w-0 flex-1 accent-indigo-600" min={0} max={duration} step={0.02} value={c[key]} onChange={(e) => set(i, key, Number(e.target.value))} />
-              <span className="w-12 text-right font-mono">{c[key].toFixed(2)}</span>
-            </label>
-          ))}
+          {(["start", "end"] as const).map((key) => {
+            const name = key === "start" ? "Awal" : "Akhir";
+            return (
+              <div key={key} className="mt-2">
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <span className="w-10">{name}</span>
+                  <button className="btn btn-soft" aria-label={`${name} ${i + 1} mundur`} onClick={() => set(i, key, c[key] - STEP)}>−</button>
+                  <TimeInput value={c[key]} label={`${name} potongan ${i + 1} (detik)`} onChange={(v) => set(i, key, v)} />
+                  <button className="btn btn-soft" aria-label={`${name} ${i + 1} maju`} onClick={() => set(i, key, c[key] + STEP)}>+</button>
+                  <span>detik</span>
+                </div>
+                <input type="range" className="mt-1 w-full accent-indigo-600" aria-label={`${name} potongan ${i + 1} (geser)`} min={0} max={duration} step={0.01} value={c[key]} onChange={(e) => set(i, key, Number(e.target.value))} />
+              </div>
+            );
+          })}
         </div>
       ))}
       <button className="btn btn-primary w-full" onClick={() => onSave(cuts)}><Check className="h-4 w-4" /> Potongan sudah benar</button>
