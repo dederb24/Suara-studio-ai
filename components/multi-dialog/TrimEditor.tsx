@@ -79,8 +79,11 @@ export function TrimEditor({ pcm, texts, initial, onSave }: Props) {
       {cuts.map((c, i) => (
         <div key={i} className="rounded-xl border border-slate-200 p-2">
           <div className="flex items-center gap-2">
-            <p className="min-w-0 flex-1 truncate text-sm">{texts[i]}</p>
-            <button className="icon-btn" aria-label={`Dengarkan potongan ${i + 1}`} onClick={() => play(c)}><Play className="h-4 w-4" /></button>
+            <p className="min-w-0 flex-1 break-words text-sm leading-relaxed text-slate-800">
+              <span className="font-semibold text-indigo-600">{i + 1}. </span>{texts[i]}
+              <span className="block text-xs text-slate-500">Durasi potongan {(c.end - c.start).toFixed(2)} detik</span>
+            </p>
+            <button className="icon-btn shrink-0 bg-indigo-50 text-indigo-600" aria-label={`Dengarkan potongan ${i + 1}`} onClick={() => play(c)}><Play className="h-4 w-4" /></button>
           </div>
           {(["start", "end"] as const).map((key) => {
             const name = key === "start" ? "Awal" : "Akhir";
