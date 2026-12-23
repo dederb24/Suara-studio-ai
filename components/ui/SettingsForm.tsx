@@ -60,7 +60,7 @@ export function SettingsForm() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <AccountManager onChange={refresh} />
+      <AccountManager key={String(status?.locked)} onChange={refresh} />
       <section className="card space-y-3">
         <h2 className="font-semibold text-slate-900">Gemini API Key</h2>
         <p className="text-sm font-medium text-indigo-700">{label}</p>

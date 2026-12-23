@@ -51,6 +51,22 @@ export function AccountManager({ onChange }: { onChange: () => void }) {
   }
 
   if (!auth) return null;
+  const cloudUsage = usage && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>Audio di cloud: {usage}</span>
+          <button className="btn btn-soft" disabled={busy} onClick={() => { if (window.confirm("Hapus semua audio di cloud? Proyek tetap ada, audionya harus dibuat ulang bila tidak ada di perangkat.")) act(() => api("/api/cloud/segments", "DELETE")); }}>Hapus audio cloud</button>
+        </div>
+  );
+
+  if (auth.password && auth.cloud) {
+    return (
+      <section className="card space-y-2">
+        <h2 className="font-semibold text-slate-900">Cloud</h2>
+        <p className="text-sm text-slate-600">{auth.user ? "Aktif. Proyek bisa disimpan dan dibuka dari perangkat lain." : "Masukkan kata sandi aplikasi di bawah untuk membuka proyek cloud."}</p>
+        {cloudUsage}
+      </section>
+    );
+  }
   if (!auth.configured) {
     return (
       <section className="card">
@@ -85,12 +101,7 @@ export function AccountManager({ onChange }: { onChange: () => void }) {
       </div>
       {!auth.ready && <p className="text-xs text-amber-700">Pengaturan login belum lengkap (ALLOWED_EMAILS atau APP_SECRET).</p>}
       {auth.ready && !auth.cloud && <p className="text-xs text-amber-700">Database atau penyimpanan audio belum dipasang, jadi proyek belum bisa disimpan ke cloud.</p>}
-      {usage && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span>Audio di cloud: {usage}</span>
-          <button className="btn btn-soft" disabled={busy} onClick={() => { if (window.confirm("Hapus semua audio di cloud? Proyek tetap ada, audionya harus dibuat ulang bila tidak ada di perangkat.")) act(() => api("/api/cloud/segments", "DELETE")); }}>Hapus audio cloud</button>
-        </div>
-      )}
+      {cloudUsage}
       <p className="text-xs text-slate-500">Semua akun yang diizinkan berbagi proyek yang sama. Akun ini hanya untuk masuk dan menyimpan data; berganti akun tidak menambah atau mengganti kuota Gemini. Password Google tidak pernah diminta oleh aplikasi.</p>
     </section>
   );

@@ -40,6 +40,12 @@ Kata sandi hanya bisa dipakai bila `APP_SECRET` juga diisi.
 - **Kunci suara** per karakter mengunci voice, gaya, kecepatan, bahasa, dan model.
 - **Ekspor ZIP**: per karakter, per dialog, atau multitrack (tiap trek sepanjang timeline), semuanya disertai `metadata.json`.
 
+## Cloud dengan kata sandi aplikasi (paling mudah)
+
+Bila `APP_PASSWORD`, `APP_SECRET`, dan penyimpanan Vercel Blob (**Private**) terpasang, proyek dan audio bisa disimpan ke cloud tanpa login Google dan tanpa database. Masukkan kata sandi di Settings pada tiap perangkat. Gunakan kata sandi yang panjang, karena siapa pun yang mengetahuinya bisa membuka proyek Anda dan memakai kuota.
+
+Tiap audio yang diunggah memakai 2 dari 2.000 penulisan Blob per bulan (paket Hobby), dan tiap simpan proyek juga 2.
+
 ## Login Google, database, dan penyimpanan cloud (opsional)
 
 Tanpa variabel di bawah, aplikasi bekerja seperti biasa dan data hanya ada di browser.

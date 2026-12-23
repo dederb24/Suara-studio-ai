@@ -27,7 +27,7 @@ export function CloudProjects({ type, data, defaultName, onOpen, onSync }: Props
     getAuth().then(setAuth).catch(() => {});
   }, []);
   if (!auth?.cloud || !current) return null;
-  if (!auth.user) return <p className="card text-sm text-slate-600">Masuk dengan Google di <a className="font-semibold text-indigo-600 underline" href="/settings">Settings</a> untuk menyimpan proyek ke cloud.</p>;
+  if (!auth.user) return <p className="card text-sm text-slate-600">{auth.password ? "Masukkan kata sandi aplikasi" : "Masuk dengan Google"} di <a className="font-semibold text-indigo-600 underline" href="/settings">Settings</a> untuk menyimpan proyek ke cloud.</p>;
 
   async function act(task: () => Promise<void>) {
     setBusy(true);

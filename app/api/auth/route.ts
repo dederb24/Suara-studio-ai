@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cloudEnabled } from "@/lib/cloud/config";
+import { cloudEnabled, passwordMode } from "@/lib/cloud/config";
+import { passwordOk } from "@/lib/security/session";
 import { authConfigured, authReady, currentUser, readSession, writeSession } from "@/lib/security/auth";
 import { HttpError, assertSameOrigin, errorResponse, rateLimit, readJson } from "@/lib/security/http";
 
@@ -9,12 +10,14 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const { accounts, active } = await readSession();
-    const user = await currentUser();
+    const password = passwordMode();
+    const user = password ? ((await passwordOk()) ? "pemilik" : null) : await currentUser();
     return NextResponse.json(
       {
         configured: authConfigured(),
         ready: authReady(),
         cloud: cloudEnabled(),
+        password,
         user,
         accounts: accounts.map((a) => ({
           email: a.email,

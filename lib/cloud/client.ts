@@ -1,5 +1,5 @@
 export interface AccountInfo { email: string; connectedAt: number; lastUsedAt: number; active: boolean; status: "connected" | "expired" }
-export interface AuthInfo { configured: boolean; ready: boolean; cloud: boolean; user: string | null; accounts: AccountInfo[] }
+export interface AuthInfo { configured: boolean; ready: boolean; cloud: boolean; password: boolean; user: string | null; accounts: AccountInfo[] }
 
 export async function api<T = Record<string, unknown>>(url: string, method = "GET", body?: unknown): Promise<T> {
   const form = body instanceof FormData;

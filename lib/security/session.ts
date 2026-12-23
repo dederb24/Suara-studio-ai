@@ -33,6 +33,11 @@ async function readSealed(name: string): Promise<string | null> {
   return secret && token ? unseal(token, secret) : null;
 }
 
+/** Sudah memasukkan kata sandi aplikasi yang berlaku. */
+export async function passwordOk(): Promise<boolean> {
+  return !!process.env.APP_PASSWORD && (await readSealed(PASS_COOKIE)) === process.env.APP_PASSWORD;
+}
+
 export async function keyStatus() {
   const userKey = await readSealed(KEY_COOKIE);
   const serverKey = !!process.env.GEMINI_API_KEY;
@@ -40,7 +45,7 @@ export async function keyStatus() {
   const loginRequired = authConfigured();
   const locked = serverKey && (loginRequired
     ? !(await currentUser())
-    : !!process.env.APP_PASSWORD && (await readSealed(PASS_COOKIE)) !== process.env.APP_PASSWORD);
+    : !!process.env.APP_PASSWORD && !(await passwordOk()));
   return {
     source: userKey ? ("user" as const) : serverKey ? ("server" as const) : ("none" as const),
     locked: !userKey && locked,
