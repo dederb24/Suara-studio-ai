@@ -7,6 +7,10 @@ import { join } from "node:path";
 import { bytesToPcm, decodeOwnWav, encodeWav, gapFor, joinSegments } from "../lib/audio/wav";
 import { encodeMp3 } from "../lib/audio/mp3";
 import { chunkText } from "../lib/audio/text";
+import { planBatches } from "../lib/audio/batch";
+import { splitByPauses } from "../lib/audio/segment";
+import { buildZip } from "../lib/audio/export";
+import { unzipSync } from "fflate";
 import { parseDialog, pickVoice } from "../lib/dialog/parse";
 import { VOICES } from "../lib/gemini/config";
 import { seal, unseal } from "../lib/security/crypto";
@@ -100,4 +104,42 @@ test("validasi input", () => {
   for (const bad of [null, { ...ok, text: " " }, { ...ok, text: "a".repeat(901) }, { ...ok, voice: "Fiktif" }, { ...ok, model: "lain" }, { ...ok, language: "xx" }]) {
     assert.throws(() => parseTtsInput(bad, models));
   }
+});
+
+const speech = (parts: [number, number][]) => {
+  const out: number[] = [];
+  for (const [sec, silence] of parts) {
+    for (let i = 0; i < sec * 24000; i++) out.push(Math.round(8000 * Math.sin(i / 8)));
+    for (let i = 0; i < silence * 24000; i++) out.push(0);
+  }
+  return Int16Array.from(out);
+};
+
+test("batch per karakter menjaga urutan", () => {
+  const lines = [
+    { speakerId: "n", text: "satu" }, { speakerId: "j", text: "dua" }, { speakerId: "n", text: "tiga" },
+    { speakerId: "j", text: "x".repeat(800) }, { speakerId: "j", text: "lima" },
+  ];
+  const batches = planBatches(lines, 700);
+  assert.deepEqual(batches.map((b) => b.lines), [[0, 2], [1], [4]]);
+  assert.equal(batches[0].text, "satu <long pause> tiga");
+  assert.deepEqual(planBatches(lines.slice(0, 3), 700)[0], batches[0]);
+});
+
+test("pemotongan berdasarkan jeda, meragukan bila jeda kurang", () => {
+  const texts = ["Halo, ini kalimat pertama.", "Ini kalimat kedua, sedikit lebih panjang.", "Dan ini kalimat ketiga."];
+  const good = splitByPauses(speech([[2, 1.1], [2.9, 0.9], [1.7, 0]]), texts);
+  assert.ok(good.ok);
+  assert.ok(Math.abs(good.cuts[1].start - 3.02) < 0.05 && Math.abs(good.cuts[1].end - 6.08) < 0.05);
+  const bad = splitByPauses(speech([[5, 1], [1.7, 0]]), texts);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.cuts.length, 3);
+});
+
+test("ZIP per karakter, per dialog, multitrack", () => {
+  const line = (speakerId: string, start: number) => ({ speakerId, speakerName: speakerId, text: "t", manual: false, start, end: start + 1, pcm: tone(1), voice: "Kore", model: "m" });
+  const lines = [line("A", 0), line("B", 2), line("A", 4)];
+  assert.deepEqual(Object.keys(unzipSync(buildZip("p", lines, "character"))).sort(), ["A.wav", "B.wav", "metadata.json"]);
+  assert.equal(Object.keys(unzipSync(buildZip("p", lines, "dialog"))).length, 4);
+  assert.equal(unzipSync(buildZip("p", lines, "multitrack"))["B.wav"].length, 44 + 5 * 48000);
 });

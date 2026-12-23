@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { AccountManager } from "@/components/cloud/AccountManager";
 import { Field, StyleSelect, VoiceSelect } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/Toast";
 import { LANGUAGES } from "@/lib/gemini/config";
@@ -7,7 +8,7 @@ import { clearSegments } from "@/lib/storage/db";
 import { loadSettings, saveSettings } from "@/lib/storage/settings";
 import type { AppSettings } from "@/types";
 
-interface KeyStatus { source: "user" | "server" | "none"; locked: boolean; canStoreKey: boolean }
+interface KeyStatus { source: "user" | "server" | "none"; locked: boolean; canStoreKey: boolean; loginRequired: boolean }
 
 async function call(url: string, method: string, body?: unknown) {
   const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -55,10 +56,11 @@ export function SettingsForm() {
     }
   }
 
-  const label = !status ? "Memeriksa…" : status.source === "user" ? "Memakai key Anda (terenkripsi)" : status.source === "server" ? (status.locked ? "Key server terkunci kata sandi" : "Memakai key server") : "Belum ada key";
+  const label = !status ? "Memeriksa…" : status.source === "user" ? "Memakai key Anda (terenkripsi)" : status.source === "server" ? (status.locked ? (status.loginRequired ? "Masuk dengan Google untuk memakai key server" : "Key server terkunci kata sandi") : "Memakai key server") : "Belum ada key";
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
+      <AccountManager onChange={refresh} />
       <section className="card space-y-3">
         <h2 className="font-semibold text-slate-900">Gemini API Key</h2>
         <p className="text-sm font-medium text-indigo-700">{label}</p>
@@ -67,7 +69,7 @@ export function SettingsForm() {
           <button className="btn btn-primary w-full" disabled={!apiKey || !!busy || status?.canStoreKey === false}>{busy === "key" ? "Memeriksa…" : "Simpan key"}</button>
         </form>
         {status?.canStoreKey === false && <p className="text-xs text-amber-700">APP_SECRET belum diatur di server, jadi key tidak bisa disimpan. Lihat README.</p>}
-        {status?.locked && (
+        {status?.locked && !status.loginRequired && (
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); act("pass", async () => { await call("/api/settings/api-key", "POST", { password }); setPassword(""); }, "Terbuka."); }}>
             <input type="password" aria-label="Kata sandi aplikasi" className="field" placeholder="Kata sandi aplikasi" value={password} onChange={(e) => setPassword(e.target.value)} />
             <button className="btn btn-soft" disabled={!password || !!busy}>Buka</button>

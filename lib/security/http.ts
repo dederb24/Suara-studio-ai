@@ -32,7 +32,7 @@ export function assertSameOrigin(req: NextRequest): void {
   }
 }
 
-export async function readJson(req: NextRequest): Promise<unknown> {
+export async function readJson(req: NextRequest, maxBytes: number = LIMITS.maxBodyBytes): Promise<unknown> {
   if (!req.headers.get("content-type")?.includes("application/json")) {
     throw new HttpError(415, "Content-Type harus application/json.");
   }
@@ -43,7 +43,7 @@ export async function readJson(req: NextRequest): Promise<unknown> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > LIMITS.maxBodyBytes) {
+    if (size > maxBytes) {
       await reader.cancel();
       throw new HttpError(413, "Ukuran permintaan terlalu besar.");
     }

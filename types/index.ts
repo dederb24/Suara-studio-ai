@@ -17,6 +17,9 @@ export interface CharacterSettings {
   emotion: string;
   style: SpeechStyleId;
   pace: PaceId;
+  /** Model dikunci per karakter agar suara tidak berubah tanpa persetujuan. */
+  model: string;
+  locked?: boolean;
 }
 
 export interface DialogLine {

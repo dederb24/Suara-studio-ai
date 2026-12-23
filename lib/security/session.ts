@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { authConfigured, currentUser } from "@/lib/security/auth";
 import { seal, unseal } from "@/lib/security/crypto";
 import { HttpError } from "@/lib/security/http";
 
@@ -35,10 +36,15 @@ async function readSealed(name: string): Promise<string | null> {
 export async function keyStatus() {
   const userKey = await readSealed(KEY_COOKIE);
   const serverKey = !!process.env.GEMINI_API_KEY;
-  const locked = serverKey && !!process.env.APP_PASSWORD && (await readSealed(PASS_COOKIE)) !== process.env.APP_PASSWORD;
+  // Bila login Google dipasang, key server hanya untuk yang sudah masuk; kata sandi tidak dipakai lagi.
+  const loginRequired = authConfigured();
+  const locked = serverKey && (loginRequired
+    ? !(await currentUser())
+    : !!process.env.APP_PASSWORD && (await readSealed(PASS_COOKIE)) !== process.env.APP_PASSWORD);
   return {
     source: userKey ? ("user" as const) : serverKey ? ("server" as const) : ("none" as const),
     locked: !userKey && locked,
+    loginRequired,
     canStoreKey: !!appSecret(),
   };
 }
@@ -49,6 +55,7 @@ export async function resolveApiKey(): Promise<string> {
   if (userKey) return userKey;
   const serverKey = process.env.GEMINI_API_KEY;
   if (!serverKey) throw new HttpError(401, "API Key belum diatur. Buka halaman Pengaturan.", "no_key");
-  if ((await keyStatus()).locked) throw new HttpError(401, "Masukkan kata sandi aplikasi di Pengaturan.", "locked");
+  const { locked, loginRequired } = await keyStatus();
+  if (locked) throw new HttpError(401, loginRequired ? "Masuk dengan Google di halaman Settings." : "Masukkan kata sandi aplikasi di Pengaturan.", "locked");
   return serverKey;
 }

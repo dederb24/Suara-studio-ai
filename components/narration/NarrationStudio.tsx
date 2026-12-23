@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Headphones, Play, RotateCcw, Sparkles, Square, Trash2 } from "lucide-react";
 import { AudioPlayer } from "@/components/audio/AudioPlayer";
+import { CloudProjects } from "@/components/cloud/CloudProjects";
 import { Field, GenderToggle, PaceSelect, StyleSelect, VoiceSelect } from "@/components/ui/fields";
 import { ErrorBox, Status } from "@/components/ui/Status";
 import { useToast } from "@/components/ui/Toast";
@@ -139,6 +140,9 @@ export function NarrationStudio() {
       </section>
 
       <div className="order-1 min-w-0 space-y-4 lg:order-2 lg:col-span-8">
+        <CloudProjects type="narration" data={draft} defaultName={draft.text.trim().slice(0, 40) || "Narasi"}
+          onSync={() => queue.sync(jobs.map((j) => j.key))}
+          onOpen={(data) => { setResult(null); setPreview(null); setDraft({ ...initial(), ...(data as Partial<Draft>) }); }} />
         <section className="card">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="narration" className="font-semibold text-slate-900">Teks narasi</label>

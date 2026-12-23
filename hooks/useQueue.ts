@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { quotaResetTime, type Job } from "@/lib/audio/queue";
+import { cloudSegments, downloadSegment, uploadSegment } from "@/lib/cloud/client";
 import { requestSpeech, TtsError } from "@/lib/gemini/client";
 import { deleteSegment, getSegment, putSegment, segmentKeys } from "@/lib/storage/db";
 
@@ -26,16 +27,62 @@ export function useQueue() {
   const lastRequest = useRef(0);
   const memory = useRef(new Map<string, Int16Array>());
 
+  const cloud = useRef({ enabled: false, keys: new Set<string>(), skip: new Set<string>() });
+  const cloudReady = useRef<Promise<void>>(Promise.resolve());
+
   useEffect(() => {
-    segmentKeys().then((keys) => setDone((d) => new Set([...d, ...keys]))).catch(() => {});
+    const add = (keys: string[]) => setDone((d) => new Set([...d, ...keys]));
+    segmentKeys().then(add).catch(() => {});
+    cloudReady.current = cloudSegments().then(({ enabled, keys }) => {
+      cloud.current.enabled = enabled;
+      cloud.current.keys = new Set(keys);
+      add(keys.filter((k) => !cloud.current.skip.has(k)));
+    }).catch(() => setError("Daftar audio cloud tidak bisa dimuat. Muat ulang halaman agar kuota tidak terpakai dua kali."));
     return () => controller.current?.abort();
   }, []);
 
-  const load = useCallback(async (key: string) => memory.current.get(key) ?? (await getSegment(key).catch(() => undefined)), []);
+  /** Urutan: memori, perangkat ini, lalu cloud. */
+  const fetchStored = useCallback(async (key: string) => {
+    const local = memory.current.get(key) ?? (await getSegment(key).catch(() => undefined));
+    if (local) return local;
+    await cloudReady.current;
+    const { keys, skip } = cloud.current;
+    if (!keys.has(key) || skip.has(key)) return undefined;
+    const pcm = await downloadSegment(key);
+    if (pcm) {
+      memory.current.set(key, pcm);
+      await putSegment(key, pcm).catch(() => {});
+    }
+    return pcm;
+  }, []);
+  const load = useCallback((key: string) => fetchStored(key).catch(() => undefined), [fetchStored]);
+
+  const upload = useCallback(async (key: string, pcm: Int16Array) => {
+    await uploadSegment(key, pcm);
+    cloud.current.keys.add(key);
+    cloud.current.skip.delete(key);
+  }, []);
+
+  /** Unggah audio di perangkat ini yang belum ada di cloud. */
+  const sync = useCallback(async (keys: string[]) => {
+    await cloudReady.current;
+    cloud.current.enabled = true;
+    let count = 0;
+    for (const key of new Set(keys)) {
+      if (cloud.current.keys.has(key)) continue;
+      const pcm = memory.current.get(key) ?? (await getSegment(key).catch(() => undefined));
+      if (!pcm) continue;
+      await upload(key, pcm);
+      count++;
+    }
+    return count;
+  }, [upload]);
 
   const forget = useCallback(async (keys: string[]) => {
     for (const key of keys) {
       memory.current.delete(key);
+      // Versi cloud tidak dipakai lagi, tetapi baru ditimpa setelah penggantinya berhasil.
+      cloud.current.skip.add(key);
       await deleteSegment(key).catch(() => {});
     }
     setDone((d) => new Set([...d].filter((k) => !keys.includes(k))));
@@ -56,8 +103,9 @@ export function useQueue() {
     let failed = "";
     let current = "";
     try {
+      await cloudReady.current;
       for (const [i, job] of jobs.entries()) {
-        let pcm = await load(job.key);
+        let pcm = await fetchStored(job.key);
         if (!pcm) {
           while (!paused.current && Date.now() - lastRequest.current < INTERVAL) {
             setStatus(`Memberi jeda agar tidak kena batas, segmen ${i + 1} dari ${jobs.length}…`);
@@ -88,6 +136,9 @@ export function useQueue() {
           await putSegment(job.key, pcm).catch(() => setError("Penyimpanan browser penuh: audio hanya bertahan sampai halaman ditutup."));
           mark(job.key, "completed");
         }
+        if (cloud.current.enabled && (!cloud.current.keys.has(job.key) || cloud.current.skip.has(job.key))) {
+          await upload(job.key, pcm).catch(() => setError("Audio tersimpan di perangkat ini, tetapi gagal diunggah ke cloud."));
+        }
         setDone((d) => new Set(d).add(job.key));
         results.push(pcm);
       }
@@ -108,7 +159,7 @@ export function useQueue() {
       setStatus("");
       setPausing(false);
     }
-  }, [load]);
+  }, [fetchStored, upload]);
 
   const pause = useCallback(() => {
     paused.current = true;
@@ -116,5 +167,5 @@ export function useQueue() {
   }, []);
   const stop = useCallback(() => controller.current?.abort(), []);
 
-  return { done, states, status, error, busy: !!status, pausing, run, pause, stop, forget, load };
+  return { done, states, status, error, busy: !!status, pausing, run, pause, stop, forget, load, sync };
 }
